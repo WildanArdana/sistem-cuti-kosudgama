@@ -38,6 +38,16 @@
                         <x-nav-link :href="route('management.all.index')" :active="request()->routeIs('management.all.index')">
                             {{ __('Data Karyawan') }}
                         </x-nav-link>
+                        
+                        <!-- LINK BARU DITAMBAHKAN DI SINI -->
+                        <x-nav-link :href="route('absentee.index')" :active="request()->routeIs('absentee.*')">
+                            {{ __('Data Absensi') }}
+                        </x-nav-link>
+                        
+                        <!-- LINK BARU DARI PERBAIKAN -->
+                        <x-nav-link :href="route('settings.notes.edit')" :active="request()->routeIs('settings.notes.*')">
+                            {{ __('Edit Catatan') }}
+                        </x-nav-link>
                     @endif
 
                     <!-- == MENU PENGURUS == -->
@@ -128,6 +138,16 @@
                 <!-- TAMBAHAN -->
                 <x-responsive-nav-link :href="route('management.all.index')" :active="request()->routeIs('management.all.index')">
                     {{ __('Data Karyawan') }}
+                </x-responsive-nav-link>
+                
+                <!-- LINK BARU DITAMBAHKAN DI SINI -->
+                <x-responsive-nav-link :href="route('absentee.index')" :active="request()->routeIs('absentee.*')">
+                    {{ __('Data Absensi') }}
+                </x-responsive-nav-link>
+
+                <!-- LINK BARU DARI PERBAIKAN -->
+                <x-responsive-nav-link :href="route('settings.notes.edit')" :active="request()->routeIs('settings.notes.*')">
+                    {{ __('Edit Catatan') }}
                 </x-responsive-nav-link>
             @endif
 

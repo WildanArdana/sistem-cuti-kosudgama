@@ -8,7 +8,11 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveQuota;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
-use App\Enums\UserRole; // <-- 1. IMPORT DITAMBAHKAN
+use App\Enums\UserRole; // <-- Import dari kode asli Anda
+use App\Enums\LeaveStatus; // Import LeaveStatus
+use Intervention\Image\Facades\Image; // Import Intervention Image
+use Illuminate\Support\Facades\Storage; // Import Storage
+use App\Models\Setting; // <-- 1. IMPORT MODEL SETTING (DARI PERBAIKAN)
 
 class LeaveRequestController extends Controller
 {
@@ -18,10 +22,11 @@ class LeaveRequestController extends Controller
     public function index()
     {
         $user = Auth::user();
-        $myRequests = collect(); // 2. Default-kan data jadi collection kosong
-        $myQuota = null;         // 3. Default-kan jadi null
+        $myRequests = collect(); // Default-kan data jadi collection kosong
+        $myQuota = null;         // Default-kan jadi null
+        $catatanPenting = null; // <-- 2. BUAT VARIABEL BARU (DARI PERBAIKAN)
 
-        // 4. HANYA jalankan logika cuti jika user adalah KARYAWAN
+        // HANYA jalankan logika cuti jika user adalah KARYAWAN
         if ($user->role == UserRole::KARYAWAN) {
             
             $myRequests = $user->leaveRequests()->orderBy('created_at', 'desc')->get();
@@ -40,60 +45,96 @@ class LeaveRequestController extends Controller
                     'used_quota' => 0,
                 ]);
             }
+
+            // <-- 3. AMBIL DATA CATATAN DARI DB (DARI PERBAIKAN) -->
+            $catatanPenting = Setting::where('key', 'catatan_penting_karyawan')->value('value');
         }
         
-        // 5. Kirim data ke view (data akan null/kosong jika bukan karyawan)
-        return view('dashboard', compact('myRequests', 'myQuota'));
+        // <-- 4. KIRIM CATATAN KE VIEW (DARI PERBAIKAN) -->
+        return view('dashboard', compact('myRequests', 'myQuota', 'catatanPenting'));
     }
 
-    // Menampilkan form pengajuan cuti
+    /**
+     * Menampilkan formulir pengajuan cuti.
+     * (Metode ini dari kode asli Anda)
+     */
     public function create()
     {
         return view('cuti.create');
     }
 
-    // Menyimpan pengajuan cuti baru
+    /**
+     * Menyimpan pengajuan cuti baru.
+     * (Metode ini dari kode asli Anda)
+     */
     public function store(Request $request)
     {
+        $user = Auth::user();
+        $currentYear = now()->year;
+        $leaveQuota = $user->leaveQuotas()->where('year', $currentYear)->first();
+
+        // --- BLOK VALIDASI ---
         $request->validate([
             'leave_type' => 'required|string',
             'start_date' => 'required|date|after_or_equal:today',
             'end_date' => 'required|date|after_or_equal:start_date',
             'reason' => 'required|string|min:10',
+            'signature_mode' => ['required', 'string', 'in:draw,upload'],
+            'signature_data' => ['required_if:signature_mode,draw', 'nullable', 'string'],
+            'signature_file' => ['required_if:signature_mode,upload', 'nullable', 'image', 'mimes:png', 'max:2048'],
         ]);
+        // --- AKHIR BLOK VALIDASI ---
 
-        $user = Auth::user();
-        $myQuota = $user->getCurrentQuota();
+        $startDate = Carbon::parse($request->start_date);
+        $endDate = Carbon::parse($request->end_date);
 
-        // Hitung total hari (abaikan Sabtu-Minggu jika perlu)
-        $period = CarbonPeriod::create($request->start_date, $request->end_date);
+        // Hitung total hari, kecuali weekend (Sabtu & Minggu)
+        $period = CarbonPeriod::create($startDate, $endDate);
         $totalDays = 0;
         foreach ($period as $date) {
-            if (!$date->isSaturday() && !$date->isSunday()) {
+            if ($date->isWeekday()) { // Hanya hitung hari kerja
                 $totalDays++;
             }
         }
-        
-        // Cek jika ini 'cuti' (bukan 'ijin')
+
+        // --- Logika Cek Jatah Cuti ---
         if ($request->leave_type == 'cuti') {
-            // Cek sisa jatah cuti
-            $sisaCuti = $myQuota->total_quota - $myQuota->used_quota;
-            if ($totalDays > $sisaCuti) {
-                return back()->withErrors(['error' => 'Jatah cuti Anda tidak mencukupi. Sisa cuti: ' . $sisaCuti . ' hari.']);
+            if (!$leaveQuota) {
+                return back()->withErrors(['error' => 'Anda tidak memiliki jatah cuti. Silakan hubungi SDM.']);
+            }
+            if (($leaveQuota->total_quota - $leaveQuota->used_quota) < $totalDays) {
+                return back()->withErrors(['error' => 'Jatah cuti Anda tidak cukup. Sisa jatah: ' . ($leaveQuota->total_quota - $leaveQuota->used_quota) . ' hari.']);
             }
         }
-        
-        // Jika lolos, simpan data
-        LeaveRequest::create([
+
+        // --- Proses Tanda Tangan ---
+        $signaturePath = null;
+        if ($request->has('signature_data') && !empty($request->signature_data)) {
+            // Tanda tangan dari signature pad (base64)
+            $imageData = base64_decode(preg_replace('#^data:image/\w+;base64,#i', '', $request->signature_data));
+            $fileName = 'signatures/' . $user->id . '_' . time() . '.png';
+            Storage::disk('public')->put($fileName, $imageData);
+            $signaturePath = $fileName;
+        } elseif ($request->hasFile('signature_file')) {
+            // Tanda tangan dari upload file
+            $file = $request->file('signature_file');
+            $fileName = 'signatures/' . $user->id . '_' . time() . '.' . $file->getClientOriginalExtension();
+            // Simpan file asli ke 'public/signatures'
+            $file->storeAs('signatures', $fileName, 'public');
+            $signaturePath = 'signatures/' . $fileName;
+        }
+
+        $leaveRequest = LeaveRequest::create([
             'user_id' => $user->id,
             'leave_type' => $request->leave_type,
-            'start_date' => $request->start_date,
-            'end_date' => $request->end_date,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
             'total_days' => $totalDays,
             'reason' => $request->reason,
-            'status' => 'pending', // Status awal
+            'status' => LeaveStatus::PENDING, // Default status
+            'signature_path' => $signaturePath, // Simpan path tanda tangan
         ]);
 
-        return redirect()->route('dashboard')->with('success', 'Pengajuan cuti berhasil dikirim.');
+        return redirect()->route('dashboard')->with('status', 'Pengajuan cuti/ijin berhasil dikirim dan sedang menunggu persetujuan Kepala Unit.');
     }
 }

@@ -5,11 +5,13 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\ReportController;
-use App\Http\Controllers\UserController; // <-- PASTIKAN INI ADA
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\AbsenteeRecordController;
+use App\Http\Controllers\SettingController; // <-- Pastikan ini di-import
 
 // Halaman utama
 Route::get('/', function () {
-    return view('welcome');
+    return redirect()->route('login');
 });
 
 // Grup rute yang hanya bisa diakses setelah login
@@ -28,7 +30,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
          ->prefix('cuti')
          ->name('cuti.')
          ->group(function() {
-        // INI ADALAH BARIS YANG DIPERBAIKI (sebelumnya: Route.::get)
         Route::get('/create', [LeaveRequestController::class, 'create'])->name('create');
         Route::post('/', [LeaveRequestController::class, 'store'])->name('store');
     });
@@ -52,9 +53,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/approve/{id}', [ApprovalController::class, 'approveSdm'])->name('approve');
             Route::post('/reject/{id}', [ApprovalController::class, 'rejectSdm'])->name('reject');
         });
-        
-        Route::get('/management/semua-karyawan', [UserController::class, 'indexAll'])
-             ->name('management.all.index');
+             
+        // Rute Data Absensi
+        Route::prefix('data-absensi')->name('absentee.')->group(function() {
+            Route::get('/', [AbsenteeRecordController::class, 'index'])->name('index');
+            Route::get('/show/{user}', [AbsenteeRecordController::class, 'show'])->name('show');
+            Route::get('/edit/{user}', [AbsenteeRecordController::class, 'edit'])->name('edit');
+            Route::patch('/update/{user}', [AbsenteeRecordController::class, 'update'])->name('update');
+        });
+
+        // Rute Edit Catatan (INI YANG DIPERBAIKI)
+        Route::prefix('settings')->name('settings.')->group(function() {
+            Route::get('/notes', [SettingController::class, 'edit'])->name('notes.edit');
+            Route::patch('/notes', [SettingController::class, 'update'])->name('notes.update');
+        });
     });
 
     // === ROLE: PENGURUS ===
@@ -62,10 +74,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::prefix('laporan')->name('report.')->group(function() {
             Route::get('/', [ReportController::class, 'index'])->name('index');
         });
-
-        Route::get('/management/semua-karyawan', [UserController::class, 'indexAll'])
-             ->name('management.all.index');
     });
+
+    // === RUTE GABUNGAN UNTUK SDM & PENGURUS ===
+    Route::middleware('role:sdm,pengurus')
+         ->get('/management/semua-karyawan', [UserController::class, 'indexAll'])
+         ->name('management.all.index');
 });
 
 // Load file auth.php bawaan Breeze

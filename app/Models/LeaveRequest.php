@@ -6,6 +6,7 @@ use App\Enums\LeaveStatus; // <-- Import Enum
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Carbon\Carbon; // Pastikan Carbon diimport
 
 class LeaveRequest extends Model
 {
@@ -19,19 +20,18 @@ class LeaveRequest extends Model
         'total_days',
         'reason',
         'status',
+        'approved_by_head', // <-- Diubah dari approved_by_head_id
+        'approved_by_hr',   // <-- Diubah dari approved_by_hr_id
         'rejection_reason',
-        'approved_by_head_id',
-        'approved_by_hr_id',
+        'signature_path', // <-- TAMBAHKAN INI
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'status' => LeaveStatus::class, // <-- Cast ke Enum
-            'start_date' => 'date',
-            'end_date' => 'date',
-        ];
-    }
+    // Diubah dari metode casts() menjadi properti $casts
+    protected $casts = [
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'status' => LeaveStatus::class,
+    ];
 
     // Relasi: Pengajuan ini milik satu User
     public function user(): BelongsTo

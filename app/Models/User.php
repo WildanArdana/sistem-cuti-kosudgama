@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne; // <-- IMPORT HasOne DITAMBAHKAN
 
 class User extends Authenticatable
 {
@@ -70,5 +71,12 @@ class User extends Authenticatable
         // Menggunakan firstOrNew agar jika belum ada, 
         // kita bisa Crate datanya di controller
         return $this->leaveQuotas()->where('year', now()->year)->first();
+    }
+
+    // --- RELASI BARU DITAMBAHKAN DI SINI ---
+    public function absenteeRecord(): HasOne
+    {
+        // Asumsi kita hanya peduli data tahun ini
+        return $this->hasOne(AbsenteeRecord::class)->where('year', now()->year);
     }
 }
