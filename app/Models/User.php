@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
-use App\Enums\UserRole; // <-- Import Enum
-use App\Enums\UserUnit; // <-- 1. IMPORT UserUnit
+use App\Enums\UserRole;
+use App\Enums\UserUnit;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne; // <-- IMPORT HasOne DITAMBAHKAN
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use App\Models\PartialLeaveRequest;
+use App\Models\PurchaseRequisition; // <-- Ditambahkan sesuai instruksi
 
 class User extends Authenticatable
 {
@@ -24,8 +26,8 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'role', // <-- Tambahkan role
-        'unit', // <-- 2. TAMBAHKAN 'unit'
+        'role',
+        'unit',
     ];
 
     /**
@@ -48,8 +50,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'role' => UserRole::class, // <-- Cast ke Enum
-            'unit' => UserUnit::class, // <-- 3. TAMBAHKAN CAST 'unit'
+            'role' => UserRole::class,
+            'unit' => UserUnit::class,
         ];
     }
 
@@ -65,6 +67,23 @@ class User extends Authenticatable
         return $this->hasMany(LeaveQuota::class);
     }
     
+    /**
+     * Relasi: User punya banyak izin meninggalkan tempat.
+     */
+    public function partialLeaveRequests(): HasMany
+    {
+        return $this->hasMany(PartialLeaveRequest::class);
+    }
+
+    /**
+     * Relasi: User punya banyak purchase requisition.
+     * <-- Ditambahkan sesuai instruksi
+     */
+    public function purchaseRequisitions(): HasMany
+    {
+        return $this->hasMany(PurchaseRequisition::class);
+    }
+    
     // Helper untuk cek jatah cuti tahun ini
     public function getCurrentQuota()
     {
@@ -73,7 +92,7 @@ class User extends Authenticatable
         return $this->leaveQuotas()->where('year', now()->year)->first();
     }
 
-    // --- RELASI BARU DITAMBAHKAN DI SINI ---
+    // Relasi ke catatan absensi
     public function absenteeRecord(): HasOne
     {
         // Asumsi kita hanya peduli data tahun ini

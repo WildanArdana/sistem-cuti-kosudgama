@@ -12,6 +12,15 @@
             @endif
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-6 text-gray-900">
+
+                    <!-- ===== BLOK TAMBAHAN UNTUK LINK REKAP ===== -->
+                    <div class="mb-4 pb-4 border-b text-right">
+                        <a href="{{ route('absentee.recap') }}" class="inline-flex items-center px-4 py-2 bg-gray-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-gray-500">
+                            Lihat Rekap Tahunan
+                        </a>
+                    </div>
+                    <!-- ===== AKHIR BLOK TAMBAHAN ===== -->
+
                     <p class="mb-4">Pilih karyawan untuk mengisi data absensi (Periode Tahun {{ now()->year }}).</p>
                     
                     <!-- ===== BLOK TABEL YANG DIPERBARUI ===== -->

@@ -20,8 +20,8 @@ class LeaveRequest extends Model
         'total_days',
         'reason',
         'status',
-        'approved_by_head', // <-- Diubah dari approved_by_head_id
-        'approved_by_hr',   // <-- Diubah dari approved_by_hr_id
+        'approved_by_head_id', // <-- Dikembalikan agar konsisten dengan relasi baru
+        'approved_by_hr_id',   // <-- Dikembalikan agar konsisten dengan relasi baru
         'rejection_reason',
         'signature_path', // <-- TAMBAHKAN INI
     ];
@@ -37,5 +37,21 @@ class LeaveRequest extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Mendapatkan user (Kepala Unit) yang menyetujui.
+     */
+    public function approverUnit(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by_head_id');
+    }
+
+    /**
+     * Mendapatkan user (SDM) yang menyetujui.
+     */
+    public function approverSdm(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by_hr_id');
     }
 }

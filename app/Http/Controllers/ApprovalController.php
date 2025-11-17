@@ -4,61 +4,57 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\LeaveRequest;
+use App\Models\PartialLeaveRequest;
 use App\Enums\LeaveStatus;
-use Illuminate\Support\Facades\Auth; // <-- Pastikan Auth di-import
+use Illuminate\Support\Facades\Auth;
+use App\Notifications\PengajuanStatusNotification; // <-- Import Notifikasi
+use App\Models\User; // <-- Import User
+use App\Enums\UserRole; // <-- Import Role
+use Illuminate\Support\Facades\Notification; // <-- Import Fassad Notifikasi
 
 class ApprovalController extends Controller
 {
-    // Menampilkan daftar approval untuk Kepala Unit
+    // ... (metode indexUnit() dan indexSdm() Anda biarkan apa adanya) ...
     public function indexUnit()
     {
-        // 1. Dapatkan Kepala Unit yang sedang login
         $kepalaUnit = Auth::user();
-        
-        // 2. Dapatkan unit dari Kepala Unit tersebut
         $unitUser = $kepalaUnit->unit;
-
-        // 3. Jika Kepala Unit tidak punya unit, jangan tampilkan apa-apa
         if (!$unitUser) {
-            $requests = collect(); // Kirim collection kosong
+            $requests = collect();
+            $partialRequests = collect();
         } else {
-            // 4. Jika punya unit, cari pengajuan yang:
-            $requests = LeaveRequest::where('status', LeaveStatus::PENDING) // Statusnya 'pending'
-                                    
-                                      // DAN relasi 'user' (si pengaju) punya...
-                                      ->whereHas('user', function ($query) use ($unitUser) {
-                                          
-                                          // ...'unit' yang SAMA dengan 'unit' Kepala Unit
-                                          $query->where('unit', $unitUser);
-                                      })
-                                      ->with('user') // Ambil data user-nya
+            $requests = LeaveRequest::where('status', LeaveStatus::PENDING)
+                                      ->whereHas('user', function ($query) use ($unitUser) { $query->where('unit', $unitUser); })
+                                      ->with('user.absenteeRecord') // Ambil juga rekap absensi
+                                      ->get();
+            $partialRequests = PartialLeaveRequest::where('status', LeaveStatus::PENDING)
+                                      ->whereHas('user', function ($query) use ($unitUser) { $query->where('unit', $unitUser); })
+                                      ->with('user')
                                       ->get();
         }
-
-        return view('approvals.unit_index', compact('requests'));
+        return view('approvals.unit_index', compact('requests', 'partialRequests'));
     }
-
-    // Menampilkan daftar approval untuk SDM
     public function indexSdm()
     {
         $currentYear = now()->year;
-
-        // Tampilkan pengajuan yang sudah disetujui Kepala Unit
-        // Kita juga Eager Load data 'user' dan 'leaveQuotas' milik user tersebut
-        // yang spesifik untuk tahun ini ($currentYear).
         $requests = LeaveRequest::where('status', LeaveStatus::APPROVED_HEAD)
                                 ->with(['user' => function($query) use ($currentYear) {
                                     $query->with(['leaveQuotas' => function($q) use ($currentYear) {
                                         $q->where('year', $currentYear);
-                                    }]);
+                                    }, 'absenteeRecord']);
                                 }])
                                 ->orderBy('created_at', 'asc')
                                 ->get();
-                                
-        return view('approvals.sdm_index', compact('requests'));
+        $partialRequests = PartialLeaveRequest::where('status', LeaveStatus::APPROVED_HEAD)
+                                ->with('user')
+                                ->orderBy('created_at', 'asc')
+                                ->get();
+        return view('approvals.sdm_index', compact('requests', 'partialRequests'));
     }
 
-    // Aksi Kepala Unit: Setujui
+
+    // === CUTI HARIAN ===
+
     public function approveUnit($id)
     {
         $request = LeaveRequest::findOrFail($id);
@@ -66,52 +62,178 @@ class ApprovalController extends Controller
             'status' => LeaveStatus::APPROVED_HEAD,
             'approved_by_head_id' => Auth::id(),
         ]);
+
+        try {
+            // Notif ke Karyawan
+            $request->user->notify(new PengajuanStatusNotification(
+                'Pengajuan Cuti Harian Anda disetujui Kepala Unit (menunggu SDM).',
+                route('dashboard'), 'info'
+            ));
+            
+            // Notif ke SEMUA SDM
+            $sdmUsers = User::where('role', UserRole::SDM)->get();
+            Notification::send($sdmUsers, new PengajuanStatusNotification(
+                'Cuti dari ' . $request->user->name . ' butuh approval final Anda.',
+                route('approval.sdm.index')
+            ));
+        } catch (\Exception $e) {}
+
         return back()->with('success', 'Pengajuan disetujui, menunggu approval SDM.');
     }
 
-    // Aksi Kepala Unit: Tolak
-    public function rejectUnit(Request $req, $id)
+    public function rejectUnit(Request $request, $id)
     {
-        $request = LeaveRequest::findOrFail($id);
-        $request->update([
+        $request->validate(['rejection_reason' => 'required|string|min:5']);
+        $leaveRequest = LeaveRequest::findOrFail($id);
+        $leaveRequest->update([
             'status' => LeaveStatus::REJECTED,
             'approved_by_head_id' => Auth::id(),
-            'rejection_reason' => $req->input('rejection_reason', 'Ditolak oleh Kepala Unit'),
+            'rejection_reason' => $request->input('rejection_reason'),
         ]);
-        return back()->with('success', 'Pengajuan ditolak.');
+
+        try {
+            // Notif ke Karyawan
+            $leaveRequest->user->notify(new PengajuanStatusNotification(
+                'Pengajuan Cuti Harian Anda DITOLAK oleh Kepala Unit.',
+                route('dashboard'), 'danger'
+            ));
+        } catch (\Exception $e) {}
+
+        return back()->with('success', 'Pengajuan ditolak dengan catatan.');
     }
 
-    // Aksi SDM: Setujui (Final)
     public function approveSdm($id)
     {
         $request = LeaveRequest::findOrFail($id);
-        
-        // Logika Bisnis Penting: Potong Jatah Cuti
         if ($request->leave_type == 'cuti') {
             $quota = $request->user->getCurrentQuota();
             if ($quota) {
                 $quota->increment('used_quota', $request->total_days);
             }
         }
-
         $request->update([
             'status' => LeaveStatus::APPROVED_HR,
             'approved_by_hr_id' => Auth::id(),
         ]);
         
-        // (Di sini Anda bisa kirim email notifikasi ke karyawan)
+        try {
+            // Notif ke Karyawan
+            $request->user->notify(new PengajuanStatusNotification(
+                'Pengajuan Cuti Harian Anda telah DISETUJUI (Final).',
+                route('dashboard'), 'success'
+            ));
+        } catch (\Exception $e) {}
+
         return back()->with('success', 'Pengajuan disetujui (Final). Jatah cuti telah dipotong.');
     }
 
-    // Aksi SDM: Tolak
-    public function rejectSdm(Request $req, $id)
+    public function rejectSdm(Request $request, $id)
     {
-        $request = LeaveRequest::findOrFail($id);
-        $request->update([
+        $request->validate(['rejection_reason' => 'required|string|min:5']);
+        $leaveRequest = LeaveRequest::findOrFail($id);
+        $leaveRequest->update([
             'status' => LeaveStatus::REJECTED,
             'approved_by_hr_id' => Auth::id(),
-            'rejection_reason' => $req->input('rejection_reason', 'Ditolak oleh SDM'),
+            'rejection_reason' => $request->input('rejection_reason'),
         ]);
-        return back()->with('success', 'Pengajuan ditolak.');
+
+        try {
+            // Notif ke Karyawan
+            $leaveRequest->user->notify(new PengajuanStatusNotification(
+                'Pengajuan Cuti Harian Anda DITOLAK oleh SDM.',
+                route('dashboard'), 'danger'
+            ));
+        } catch (\Exception $e) {}
+
+        return back()->with('success', 'Pengajuan ditolak dengan catatan.');
+    }
+
+    // === IZIN MENINGGALKAN TEMPAT ===
+
+    public function approveUnitPartial($id)
+    {
+        $request = PartialLeaveRequest::findOrFail($id);
+        $request->update([
+            'status' => LeaveStatus::APPROVED_HEAD,
+            'approved_by_head_id' => Auth::id(),
+        ]);
+
+        try {
+            // Notif ke Karyawan
+            $request->user->notify(new PengajuanStatusNotification(
+                'Izin Tempat Anda disetujui Kepala Unit (menunggu SDM).',
+                route('dashboard'), 'info'
+            ));
+            
+            // Notif ke SEMUA SDM
+            $sdmUsers = User::where('role', UserRole::SDM)->get();
+            Notification::send($sdmUsers, new PengajuanStatusNotification(
+                'Izin Tempat dari ' . $request->user->name . ' butuh approval final Anda.',
+                route('approval.sdm.index')
+            ));
+        } catch (\Exception $e) {}
+
+        return back()->with('success', 'Izin disetujui, menunggu approval SDM.');
+    }
+
+    public function rejectUnitPartial(Request $request, $id)
+    {
+        $request->validate(['rejection_reason' => 'required|string|min:5']);
+        $partialRequest = PartialLeaveRequest::findOrFail($id);
+        $partialRequest->update([
+            'status' => LeaveStatus::REJECTED,
+            'approved_by_head_id' => Auth::id(),
+            'rejection_reason' => $request->input('rejection_reason'),
+        ]);
+
+        try {
+            // Notif ke Karyawan
+            $partialRequest->user->notify(new PengajuanStatusNotification(
+                'Izin Tempat Anda DITOLAK oleh Kepala Unit.',
+                route('dashboard'), 'danger'
+            ));
+        } catch (\Exception $e) {}
+
+        return back()->with('success', 'Izin ditolak dengan catatan.');
+    }
+
+    public function approveSdmPartial($id)
+    {
+        $request = PartialLeaveRequest::findOrFail($id);
+        $request->update([
+            'status' => LeaveStatus::APPROVED_HR,
+            'approved_by_hr_id' => Auth::id(),
+        ]);
+        
+        try {
+            // Notif ke Karyawan
+            $request->user->notify(new PengajuanStatusNotification(
+                'Izin Tempat Anda telah DISETUJUI (Final).',
+                route('dashboard'), 'success'
+            ));
+        } catch (\Exception $e) {}
+
+        return back()->with('success', 'Izin disetujui (Final).');
+    }
+
+    public function rejectSdmPartial(Request $request, $id)
+    {
+        $request->validate(['rejection_reason' => 'required|string|min:5']);
+        $partialRequest = PartialLeaveRequest::findOrFail($id);
+        $partialRequest->update([
+            'status' => LeaveStatus::REJECTED,
+            'approved_by_hr_id' => Auth::id(),
+            'rejection_reason' => $request->input('rejection_reason'),
+        ]);
+
+        try {
+            // Notif ke Karyawan
+            $partialRequest->user->notify(new PengajuanStatusNotification(
+                'Izin Tempat Anda DITOLAK oleh SDM.',
+                route('dashboard'), 'danger'
+            ));
+        } catch (\Exception $e) {}
+
+        return back()->with('success', 'Izin ditolak dengan catatan.');
     }
 }

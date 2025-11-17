@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\AbsenteeRecord;
 use App\Models\LeaveQuota;
 use App\Enums\UserRole;
+use Illuminate\Support\Facades\DB; // Tambahan DB facade
 
 class AbsenteeRecordController extends Controller
 {
@@ -20,6 +21,35 @@ class AbsenteeRecordController extends Controller
                         ->get();
         
         return view('absentee.index', compact('karyawan'));
+    }
+
+    /**
+     * [FUNGSI BARU] Menampilkan rekap data absensi per tahun.
+     */
+    public function recap(Request $request)
+    {
+        $selectedYear = $request->input('year', now()->year);
+
+        // Ambil SEMUA data absensi untuk tahun yang dipilih
+        $records = AbsenteeRecord::where('year', $selectedYear)
+                                 ->with('user') // Eager load data user
+                                 ->get()
+                                 ->filter(function ($record) {
+                                    // Filter untuk memastikan user masih ada
+                                    return $record->user; 
+                                 });
+        
+        // Ambil daftar tahun yang tersedia
+        $years = AbsenteeRecord::select('year')
+                             ->distinct()
+                             ->orderBy('year', 'desc')
+                             ->pluck('year');
+        
+        if ($years->isEmpty()) {
+            $years = collect([now()->year]);
+        }
+
+        return view('absentee.recap', compact('records', 'selectedYear', 'years'));
     }
 
     /**
@@ -96,6 +126,11 @@ class AbsenteeRecordController extends Controller
         $record = AbsenteeRecord::where('user_id', $user->id)
                                 ->where('year', $currentYear)
                                 ->firstOrFail();
+        
+        // Filter data validasi agar hanya field yang ada di $record->getFillable()
+        // atau semua field jika fillable tidak di-set secara ketat.
+        // Ini untuk menghindari MassAssignmentException jika ada field tambahan.
+        // Namun, karena $validated diambil dari request, seharusnya aman.
         $record->update($validated);
 
         // 3. SINKRONISASI PENTING: Update tabel 'leave_quotas'
@@ -111,5 +146,41 @@ class AbsenteeRecordController extends Controller
         ]);
 
         return redirect()->route('absentee.index')->with('success', 'Data absensi untuk ' . $user->name . ' berhasil diperbarui.');
+    }
+
+    /**
+     * [FUNGSI DIPERBARUI] Reset data "Tidak Masuk Bekerja" DAN "Masuk Tidak Penuh".
+     */
+    public function resetAbsenceSection(User $user)
+    {
+        $currentYear = now()->year;
+
+        // Cari record absensi tahun ini
+        $record = AbsenteeRecord::where('user_id', $user->id)
+                                ->where('year', $currentYear)
+                                ->first();
+        
+        if ($record) {
+            // Update SEMUA 8 field rekap bulanan ke 0
+            $record->update([
+                // Bagian 1
+                'sakit' => 0,
+                'tanpa_kabar' => 0,
+                'ijin_meninggalkan_tempat' => 0,
+                
+                // Bagian 2 (Tambahan)
+                'terlambat' => 0,
+                'setengah_hari' => 0,
+                'pulang_awal' => 0,
+                'ijin_lebih_1_jam' => 0,
+                'ijin_kurang_1_jam' => 0,
+            ]);
+
+            return redirect()->route('absentee.edit', $user)
+                             ->with('success', 'Data rekap absensi bulanan telah di-reset ke 0.');
+        }
+
+        return redirect()->route('absentee.edit', $user)
+                         ->with('error', 'Data record tidak ditemukan.');
     }
 }
