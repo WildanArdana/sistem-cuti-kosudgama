@@ -9,9 +9,23 @@ use App\Models\PurchaseRequisition;
 use App\Models\User;
 use App\Enums\UserRole;
 use App\Notifications\PengajuanStatusNotification;
+use Illuminate\Support\Facades\Storage; // <-- PASTIKAN INI ADA
 
 class PurchaseApprovalController extends Controller
 {
+    // --- FUNGSI UNTUK MENYIMPAN TTD ---
+    private function saveSignature($signatureData, $prefix)
+    {
+        $signaturePath = null;
+        if ($signatureData && !empty($signatureData)) {
+            $imageData = base64_decode(preg_replace('#^data:image/\w+;base64,#i', '', $signatureData));
+            $fileName = 'signatures/' . $prefix . '_' . Auth::id() . '_' . time() . '.png';
+            Storage::disk('public')->put($fileName, $imageData);
+            $signaturePath = $fileName;
+        }
+        return $signaturePath;
+    }
+
     // --- LANGKAH 1: KEPALA UNIT ---
     public function indexUnit()
     {
@@ -27,26 +41,24 @@ class PurchaseApprovalController extends Controller
         return view('purchase_approval.unit_index', compact('requests'));
     }
 
-    public function approveUnit($id)
+    public function approveUnit(Request $request, $id) // Tambahkan Request
     {
+        // Validasi TTD Kepala Unit
+        $request->validate(['signature_data' => 'required|string']);
+        $signaturePath = $this->saveSignature($request->signature_data, 'purchase_unit');
+        
         $requisition = PurchaseRequisition::findOrFail($id);
         $requisition->update([
             'status' => 'pending_sdm',
             'approved_by_unit_id' => Auth::id(),
+            'signature_path_unit' => $signaturePath, // <-- Simpan TTD
         ]);
 
-        // Notif ke Karyawan
-        $requisition->user->notify(new PengajuanStatusNotification(
-            'Permohonan Pembelian Anda disetujui Kepala Unit (menunggu SDM).',
-            route('dashboard'), 'info'
-        ));
-        
-        // Notif ke SEMUA SDM
-        $sdmUsers = User::where('role', UserRole::SDM)->get();
-        Notification::send($sdmUsers, new PengajuanStatusNotification(
-            'Permohonan Pembelian dari ' . $requisition->user->name . ' butuh approval Anda.',
-            route('purchase.approval.sdm.index')
-        ));
+        try {
+            $requisition->user->notify(new PengajuanStatusNotification('Permohonan Pembelian Anda disetujui Kepala Unit (menunggu SDM).', route('dashboard'), 'info'));
+            $sdmUsers = User::where('role', UserRole::SDM)->get();
+            Notification::send($sdmUsers, new PengajuanStatusNotification('Permohonan Pembelian dari ' . $requisition->user->name . ' butuh approval Anda.', route('purchase.approval.sdm.index')));
+        } catch (\Exception $e) {}
         
         return back()->with('success', 'Permohonan disetujui, diteruskan ke SDM.');
     }
@@ -62,30 +74,28 @@ class PurchaseApprovalController extends Controller
         return view('purchase_approval.sdm_index', compact('requests'));
     }
 
-    public function approveSdm(Request $request, $id)
+    public function approveSdm(Request $request, $id) // Request sudah ada
     {
-        // Fitur khusus SDM: Validasi Nomor
-        $request->validate(['requisition_number' => 'required|string|max:100']);
+        // Validasi TTD SDM dan Nomor
+        $request->validate([
+            'requisition_number' => 'required|string|max:100',
+            'signature_data' => 'required|string'
+        ]);
+        $signaturePath = $this->saveSignature($request->signature_data, 'purchase_sdm');
 
         $requisition = PurchaseRequisition::findOrFail($id);
         $requisition->update([
             'status' => 'pending_pengurus',
-            'requisition_number' => $request->requisition_number, // Simpan Nomor
+            'requisition_number' => $request->requisition_number,
             'approved_by_sdm_id' => Auth::id(),
+            'signature_path_sdm' => $signaturePath, // <-- Simpan TTD
         ]);
 
-        // Notif ke Karyawan
-        $requisition->user->notify(new PengajuanStatusNotification(
-            'Permohonan Pembelian Anda disetujui SDM (menunggu Pengurus).',
-            route('dashboard'), 'info'
-        ));
-
-        // Notif ke SEMUA Pengurus
-        $pengurusUsers = User::where('role', UserRole::PENGURUS)->get();
-        Notification::send($pengurusUsers, new PengajuanStatusNotification(
-            'Permohonan Pembelian dari ' . $requisition->user->name . ' butuh approval final Anda.',
-            route('purchase.approval.pengurus.index')
-        ));
+        try {
+            $requisition->user->notify(new PengajuanStatusNotification('Permohonan Pembelian Anda disetujui SDM (menunggu Pengurus).', route('dashboard'), 'info'));
+            $pengurusUsers = User::where('role', UserRole::PENGURUS)->get();
+            Notification::send($pengurusUsers, new PengajuanStatusNotification('Permohonan Pembelian dari ' . $requisition->user->name . ' butuh approval final Anda.', route('purchase.approval.pengurus.index')));
+        } catch (\Exception $e) {}
 
         return back()->with('success', 'Permohonan disetujui dan diberi nomor, diteruskan ke Pengurus.');
     }
@@ -101,19 +111,22 @@ class PurchaseApprovalController extends Controller
         return view('purchase_approval.pengurus_index', compact('requests'));
     }
 
-    public function approvePengurus($id)
+    public function approvePengurus(Request $request, $id) // Tambahkan Request
     {
+        // Validasi TTD Pengurus
+        $request->validate(['signature_data' => 'required|string']);
+        $signaturePath = $this->saveSignature($request->signature_data, 'purchase_pengurus');
+
         $requisition = PurchaseRequisition::findOrFail($id);
         $requisition->update([
             'status' => 'approved',
             'approved_by_pengurus_id' => Auth::id(),
+            'signature_path_pengurus' => $signaturePath, // <-- Simpan TTD
         ]);
 
-        // Notif ke Karyawan
-        $requisition->user->notify(new PengajuanStatusNotification(
-            'Permohonan Pembelian Anda telah DISETUJUI (Final).',
-            route('dashboard'), 'success'
-        ));
+        try {
+            $requisition->user->notify(new PengajuanStatusNotification('Permohonan Pembelian Anda telah DISETUJUI (Final).', route('dashboard'), 'success'));
+        } catch (\Exception $e) {}
 
         return back()->with('success', 'Permohonan disetujui (Final).');
     }
@@ -124,18 +137,17 @@ class PurchaseApprovalController extends Controller
         $request->validate(['rejection_reason' => 'required|string|min:5']);
 
         $requisition = PurchaseRequisition::findOrFail($id);
-        $role = Auth::user()->role->value; // 'kepala_unit', 'sdm', 'pengurus'
+        $role = Auth::user()->role->value; 
 
         $requisition->update([
             'status' => 'rejected',
             'rejection_reason' => $request->rejection_reason,
+            // (Kita juga bisa menyimpan ID penolak jika perlu)
         ]);
 
-        // Notif ke Karyawan
-        $requisition->user->notify(new PengajuanStatusNotification(
-            'Permohonan Pembelian Anda DITOLAK oleh ' . $role,
-            route('dashboard'), 'danger'
-        ));
+        try {
+            $requisition->user->notify(new PengajuanStatusNotification('Permohonan Pembelian Anda DITOLAK oleh ' . $role, route('dashboard'), 'danger'));
+        } catch (\Exception $e) {}
         
         return back()->with('success', 'Permohonan ditolak dengan catatan.');
     }

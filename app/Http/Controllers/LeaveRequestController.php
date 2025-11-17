@@ -5,13 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\LeaveRequest;
-use App\Models\PartialLeaveRequest; // <-- Pastikan ini ada
-use App\Models\PurchaseRequisition; // <-- Pastikan ini ada
+use App\Models\PartialLeaveRequest;
+use App\Models\PurchaseRequisition;
 use App\Models\LeaveQuota;
 use App\Models\Setting;
 use App\Enums\UserRole;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
+use App\Models\User; // <-- Pastikan ini ada
+use App\Notifications\PengajuanStatusNotification; // <-- Pastikan ini ada
+use Illuminate\Support\Facades\Storage; // <-- INI ADALAH BARIS YANG HILANG
 
 class LeaveRequestController extends Controller
 {
@@ -23,7 +26,7 @@ class LeaveRequestController extends Controller
         $user = Auth::user();
         $myRequests = collect();
         $myPartialRequests = collect();
-        $myPurchaseRequests = collect(); // <-- 1. Inisialisasi variabel di sini
+        $myPurchaseRequests = collect();
         $myQuota = null;
 
         // Ambil data catatan penting untuk SEMUA role
@@ -33,8 +36,6 @@ class LeaveRequestController extends Controller
             
             $myRequests = $user->leaveRequests()->orderBy('created_at', 'desc')->get();
             $myPartialRequests = $user->partialLeaveRequests()->orderBy('created_at', 'desc')->get();
-            
-            // <-- 2. INI ADALAH BARIS YANG HILANG DARI KODE ANDA -->
             $myPurchaseRequests = $user->purchaseRequisitions()->with('items')->orderBy('created_at', 'desc')->get();
             
             $myQuota = $user->getCurrentQuota();
@@ -52,13 +53,12 @@ class LeaveRequestController extends Controller
             }
         }
         
-        // <-- 3. Kirim variabel baru ke view -->
         return view('dashboard', compact(
             'myRequests', 
             'myQuota', 
             'catatanPenting', 
             'myPartialRequests', 
-            'myPurchaseRequests' // Pastikan ada di sini
+            'myPurchaseRequests'
         ));
     }
 
@@ -110,7 +110,7 @@ class LeaveRequestController extends Controller
         if ($request->signature_mode == 'draw' && $request->has('signature_data') && !empty($request->signature_data)) {
             $imageData = base64_decode(preg_replace('#^data:image/\w+;base64,#i', '', $request->signature_data));
             $fileName = 'signatures/leave_' . $user->id . '_' . time() . '.png';
-            Storage::disk('public')->put($fileName, $imageData);
+            Storage::disk('public')->put($fileName, $imageData); // Ini sekarang akan berfungsi
             $signaturePath = $fileName;
         } elseif ($request->signature_mode == 'upload' && $request->hasFile('signature_file')) {
             $path = $request->file('signature_file')->store('public/signatures');

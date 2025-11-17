@@ -5,23 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Formulir Pengajuan Cuti - {{ $data->user->name }}</title>
     <style>
-        body {
-            font-family: 'Times New Roman', Times, serif;
-            font-size: 12pt;
-            line-height: 1.6;
-            margin: 0;
-            padding: 0;
-            background-color: #f0f0f0; /* Latar abu-abu untuk preview */
-        }
-        .container {
-            width: 90%;
-            max-width: 800px;
-            margin: 20px auto;
-            background-color: #fff; /* Kertas putih */
-            padding: 1.5cm; /* Margin kertas */
-            box-shadow: 0 0 10px rgba(0,0,0,0.1);
-        }
-        /* ... (CSS header, title, table, checkbox, signature... tetap sama) ... */
+        /* ... (Semua CSS Anda dari sebelumnya biarkan apa adanya) ... */
+        body { font-family: 'Times New Roman', Times, serif; font-size: 12pt; line-height: 1.6; margin: 0; padding: 0; background-color: #f0f0f0; }
+        .container { width: 90%; max-width: 800px; margin: 20px auto; background-color: #fff; padding: 1.5cm; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
         .header { display: flex; align-items: center; border-bottom: 3px double #000; padding-bottom: 10px; margin-bottom: 20px; }
         .header .logo { flex-shrink: 0; margin-right: 15px; }
         .header .logo img { height: 70px; width: auto; }
@@ -41,49 +27,13 @@
         .signature-content { height: 60px; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; }
         .signature-content img { max-height: 60px; max-width: 150px; object-fit: contain; }
         .signature-name { border-top: 1px solid #000; width: 80%; max-width: 200px; margin-left: auto; margin-right: auto; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); }
-        
-        /* === PERBAIKAN CSS DI SINI === */
-        .print-button {
-            width: 100%;
-            text-align: center;
-            padding: 15px 0; /* Perkecil padding */
-            background-color: #f0f0f0;
-            border-top: 1px solid #ccc;
-            margin-top: 20px; /* Beri jarak dari container */
-        }
-        .print-button button {
-            padding: 8px 16px; /* Perkecil tombol */
-            font-size: 14px; /* Perkecil font tombol */
-            background-color: #4a4a4a;
-            color: white;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-        }
-        .print-button button:hover {
-            background-color: #6a6a6a;
-        }
-        
-        @media print {
-            .print-button {
-                display: none;
-            }
-            body {
-                background-color: #fff; /* Hapus latar abu-abu */
-            }
-            .container {
-                margin: 0;
-                padding: 0;
-                width: 100%;
-                max-width: 100%;
-                box-shadow: none;
-                border: none;
-            }
-        }
+        .print-button { width: 100%; text-align: center; padding: 15px 0; background-color: #f0f0f0; border-top: 1px solid #ccc; margin-top: 20px; }
+        .print-button button { padding: 8px 16px; font-size: 14px; background-color: #4a4a4a; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .print-button button:hover { background-color: #6a6a6a; }
+        @media print { .print-button { display: none; } body { background-color: #fff; } .container { margin: 0; padding: 0; width: 100%; max-width: 100%; box-shadow: none; border: none; } }
     </style>
 </head>
 <body>
-
     <div class="container">
         <div class="header">
             <div class="logo">
@@ -148,29 +98,53 @@
                 </tr>
             </tbody>
         </table>
+
+        <!-- === BLOK TANDA TANGAN YANG DIPERBARUI === -->
         <div class="signature-area">
             <div class="signature-box">
                 Mengetahui,<br>
+                Pengurus
+                <div class="signature-content">
+                    @if($data->signature_path_pengurus)
+                        <img src="{{ asset('storage/' . $data->signature_path_pengurus) }}" alt="TTD Pengurus">
+                    @endif
+                </div>
+                <div class="signature-name">
+                    ( {{ $data->approverPengurus->name ?? '..................' }} )
+                </div>
+            </div>
+            <div class="signature-box">
+                Mengetahui,<br>
                 Bag.Umum & SDM
-                <div class="signature-content"></div>
+                <div class="signature-content">
+                    @if($data->signature_path_sdm)
+                        <img src="{{ asset('storage/' . $data->signature_path_sdm) }}" alt="TTD SDM">
+                    @endif
+                </div>
                 <div class="signature-name">
                     ( {{ $data->approverSdm->name ?? '..................' }} )
                 </div>
             </div>
             <div class="signature-box">
-                Mengetahui,<br>
+                Mengizinkan,<br>
                 Unit Kerja
-                <div class="signature-content"></div>
+                <div class="signature-content">
+                    @if($data->signature_path_unit)
+                        <img src="{{ asset('storage/' . $data->signature_path_unit) }}" alt="TTD Kepala Unit">
+                    @endif
+                </div>
                 <div class="signature-name">
                     ( {{ $data->approverUnit->name ?? '..................' }} )
                 </div>
             </div>
-            <div class="signature-box">
+        </div>
+        <div class="signature-area" style="margin-top: 20px; width: 33.3%; margin-left: 66.6%;">
+             <div class="signature-box">
                 Yogyakarta, {{ $data->created_at->isoFormat('D MMMM YYYY') }}<br>
                 Yg mengajukan cuti,
                 <div class="signature-content">
                     @if($data->signature_path)
-                        <img src="{{ asset('storage/' . $data->signature_path) }}" alt="Tanda Tangan Pemohon">
+                        <img src="{{ asset('storage/' . $data->signature_path) }}" alt="TTD Pemohon">
                     @endif
                 </div>
                 <div class="signature-name">
@@ -178,6 +152,8 @@
                 </div>
             </div>
         </div>
+        <!-- === AKHIR BLOK TANDA TANGAN === -->
+
     </div>
     
     <div class="print-button">

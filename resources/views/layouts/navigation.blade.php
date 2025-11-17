@@ -1,13 +1,16 @@
 <nav x-data="{ open: false }" class="bg-white border-b border-gray-100">
+    <!-- Primary Navigation Menu -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-16">
             <div class="flex">
+                <!-- Logo -->
                 <div class="shrink-0 flex items-center">
                     <a href="{{ route('dashboard') }}">
                         <x-application-logo class="block h-9 w-auto fill-current text-gray-800" />
                     </a>
                 </div>
 
+                <!-- Navigation Links -->
                 <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
@@ -49,14 +52,15 @@
                     @endif
 
                     @if(Auth::user()->role == \App\Enums\UserRole::PENGURUS)
+                        <x-nav-link :href="route('approval.pengurus.index')" :active="request()->routeIs('approval.pengurus.*')">
+                            {{ __('Approval Cuti') }}
+                        </x-nav-link>
                         <x-nav-link :href="route('purchase.approval.pengurus.index')" :active="request()->routeIs('purchase.approval.pengurus.*')">
                             {{ __('Approval Pembelian') }}
                         </x-nav-link>
-
                         <x-nav-link :href="route('report.index')" :active="request()->routeIs('report.*')">
                             {{ __('Laporan') }}
                         </x-nav-link>
-                        
                         <x-nav-link :href="route('management.all.index')" :active="request()->routeIs('management.all.index')">
                             {{ __('Data Karyawan') }}
                         </x-nav-link>
@@ -64,8 +68,10 @@
                 </div>
             </div>
 
+            <!-- Settings Dropdown -->
             <div class="hidden sm:flex sm:items-center sm:ms-6">
                 
+                <!-- Notifikasi Dropdown -->
                 <x-dropdown align="right" width="96">
                     <x-slot name="trigger">
                         <button @click="markNotificationsAsRead()" class="relative inline-flex items-center p-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150">
@@ -99,6 +105,7 @@
                     </x-slot>
                 </x-dropdown>
 
+                <!-- User Dropdown -->
                 <div style="margin-left: 1rem;">
                     <x-dropdown align="right" width="48">
                         <x-slot name="trigger">
@@ -116,6 +123,7 @@
                             <x-dropdown-link :href="route('profile.edit')">
                                 {{ __('Profile') }}
                             </x-dropdown-link>
+                            <!-- Authentication -->
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf
                                 <x-dropdown-link :href="route('logout')"
@@ -129,6 +137,7 @@
                 </div>
             </div>
             
+            <!-- Hamburger -->
             <div class="-me-2 flex items-center sm:hidden">
                 <button @click="open = ! open; markNotificationsAsRead()" class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out">
                     <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
@@ -140,6 +149,7 @@
         </div>
     </div>
 
+    <!-- Responsive Navigation Menu -->
     <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
         <div class="pt-2 pb-3 space-y-1">
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
@@ -182,26 +192,29 @@
             @endif
             
             @if(Auth::user()->role == \App\Enums\UserRole::PENGURUS)
+                <x-responsive-nav-link :href="route('approval.pengurus.index')" :active="request()->routeIs('approval.pengurus.*')">
+                    {{ __('Approval Cuti') }}
+                </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('purchase.approval.pengurus.index')" :active="request()->routeIs('purchase.approval.pengurus.*')">
                     {{ __('Approval Pembelian') }}
                 </x-responsive-nav-link>
-                
                 <x-responsive-nav-link :href="route('report.index')" :active="request()->routeIs('report.*')">
                     {{ __('Laporan') }}
                 </x-responsive-nav-link>
-                
                 <x-responsive-nav-link :href="route('management.all.index')" :active="request()->routeIs('management.all.index')">
                     {{ __('Data Karyawan') }}
                 </x-responsive-nav-link>
             @endif
         </div>
 
+        <!-- Responsive Settings Options -->
         <div class="pt-4 pb-1 border-t border-gray-200">
             <div class="px-4">
                 <div class="font-medium text-base text-gray-800">{{ Auth::user()->name }}</div>
                 <div class="font-medium text-sm text-gray-500">{{ Auth::user()->email }}</div>
             </div>
 
+            <!-- Notifikasi Mobile -->
             <div class="mt-3 space-y-1">
                 <div class="px-4 py-2 font-semibold text-sm text-gray-700 border-t border-b">Notifikasi (@if($unreadNotificationsCount > 0)<span id="notification-badge-mobile">{{ $unreadNotificationsCount }}</span>@else 0 @endif)</div>
                 @forelse($unreadNotifications as $notification)
@@ -216,10 +229,12 @@
                 @endforelse
             </div>
 
+            <!-- User Menu Mobile -->
             <div class="mt-3 space-y-1 border-t">
                 <x-responsive-nav-link :href="route('profile.edit')">
                     {{ __('Profile') }}
                 </x-responsive-nav-link>
+                <!-- Authentication -->
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <x-responsive-nav-link :href="route('logout')"

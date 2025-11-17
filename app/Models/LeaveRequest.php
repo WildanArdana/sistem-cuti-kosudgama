@@ -12,6 +12,11 @@ class LeaveRequest extends Model
 {
     use HasFactory;
 
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var array<int, string>
+     */
     protected $fillable = [
         'user_id',
         'leave_type',
@@ -20,20 +25,30 @@ class LeaveRequest extends Model
         'total_days',
         'reason',
         'status',
-        'approved_by_head_id', // <-- Dikembalikan agar konsisten dengan relasi baru
-        'approved_by_hr_id',   // <-- Dikembalikan agar konsisten dengan relasi baru
         'rejection_reason',
-        'signature_path', // <-- TAMBAHKAN INI
+        'approved_by_head_id',
+        'approved_by_hr_id',
+        'signature_path',
+        'signature_path_unit',
+        'signature_path_sdm',
+        'approved_by_pengurus_id', // <-- TAMBAHAN
+        'signature_path_pengurus', // <-- TAMBAHAN
     ];
 
-    // Diubah dari metode casts() menjadi properti $casts
+    /**
+     * The attributes that should be cast.
+     *
+     * @var array<string, string>
+     */
     protected $casts = [
+        'status' => LeaveStatus::class,
         'start_date' => 'date',
         'end_date' => 'date',
-        'status' => LeaveStatus::class,
     ];
 
-    // Relasi: Pengajuan ini milik satu User
+    /**
+     * Relasi: Pengajuan ini milik satu User
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -53,5 +68,13 @@ class LeaveRequest extends Model
     public function approverSdm(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by_hr_id');
+    }
+
+    /**
+     * Mendapatkan user (Pengurus) yang menyetujui.
+     */
+    public function approverPengurus(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by_pengurus_id');
     }
 }

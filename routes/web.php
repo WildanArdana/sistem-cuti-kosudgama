@@ -18,7 +18,7 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-// Grup rute yang hanya bisa diakses setelah login
+// Grup rute yang only bisa diakses setelah login
 Route::middleware(['auth', 'verified'])->group(function () {
     
     // Halaman Dashboard Umum (Untuk semua role)
@@ -111,9 +111,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // === ROLE: PENGURUS ===
     Route::middleware('role:pengurus')->group(function() {
-        // (Rute Laporan & Data Karyawan ada di grup gabungan di bawah)
-
-        // --- RUTE BARU APPROVAL PEMBELIAN ---
+        
+        // --- [BARU] RUTE APPROVAL CUTI & IZIN UNTUK PENGURUS ---
+        Route::prefix('approval-pengurus')->name('approval.pengurus.')->group(function() {
+            Route::get('/', [ApprovalController::class, 'indexPengurus'])->name('index');
+            // Rute Cuti Harian
+            Route::post('/cuti/approve/{id}', [ApprovalController::class, 'approvePengurus'])->name('leave.approve');
+            Route::post('/cuti/reject/{id}', [ApprovalController::class, 'rejectPengurus'])->name('leave.reject');
+            // Rute Izin Tempat
+            Route::post('/partial/approve/{id}', [ApprovalController::class, 'approvePengurusPartial'])->name('partial.approve');
+            Route::post('/partial/reject/{id}', [ApprovalController::class, 'rejectPengurusPartial'])->name('partial.reject');
+        });
+        
+        // --- RUTE BARU APPROVAL PEMBELIAN --- (Sudah ada sebelumnya)
         Route::prefix('approval-pembelian-pengurus')->name('purchase.approval.pengurus.')->group(function() {
             Route::get('/', [PurchaseApprovalController::class, 'indexPengurus'])->name('index');
             Route::post('/approve/{id}', [PurchaseApprovalController::class, 'approvePengurus'])->name('approve');
